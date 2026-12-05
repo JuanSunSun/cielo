@@ -1,0 +1,12 @@
+Registro: 142 pasadas, 42 días (2026-10-21 a 2026-12-02)
+
++1 h: 19603 muestras con etiqueta y 42 días; hacen falta 20000 y 5. Sin entrenar.
+
++2 h  (19124 entrenamiento / 6362 prueba, 16 días)
+   nublado   Brier: climatología 0.2295   persistencia 0.1408   advección 0.1345   logística 0.1300   boosting 0.1253   → mejora logística vs advección +3.3 %
+   despejado Brier: climatología 0.1871   persistencia 0.1190   advección 0.1144   logística 0.1083   boosting 0.1054   → mejora logística vs advección +5.4 %
+
++3 h  (23631 entrenamiento / 8164 prueba, 22 días)
+   nublado   Brier: climatología 0.2326   persistencia 0.1656   advección 0.1616   logística 0.1603   boosting 0.1531   → mejora logística vs advección +0.8 %
+   despejado Brier: climatología 0.1880   persistencia 0.1367   advección 0.1341   logística 0.1292   boosting 0.1256   → mejora logística vs advección +3.6 %
+   nublado: mejora +0.8 % < 3 %, no se publica
