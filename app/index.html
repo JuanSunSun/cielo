@@ -964,6 +964,60 @@ function serieSVG(pts, idx) {
   </svg>`;
 }
 
+/* ── corrección aprendida (modelo.json, lo publica «Registro y entrenamiento» en la rama datos) ──
+   Mismas características que registro.py / entrenar.py: radio fijo de 10 km, sin depender del radio elegido.
+   Independiente: si falla, Cielo sigue igual. INICIO-CORRECCION */
+const URL_CORRECCION = "https://raw.githubusercontent.com/JuanSunSun/cielo/datos/modelo.json";
+const red = (x, n) => x == null ? null : Math.round(x * 10 ** n) / 10 ** n;
+function correccion(M, lat, lon) {
+  try {
+    const k = estado.cuadros.length - 1; if (!M || M.version !== 1 || k < 0) return null;
+    const g = estado.cache.get(estado.cuadros[k].f), mv = vectorLocal(lat, lon);
+    if (!g || !mv) return null;
+    const aqui = analizar(g, lat, lon, 10); if (!aqui || aqui.frac == null) return null;
+    const f0 = red(aqui.frac, 3), u = red(mv.u, 1), v = red(mv.v, 1), vel = Math.hypot(u, v);
+    const disp = mv.dispersion == null ? 20 : red(mv.dispersion, 1);
+    const coh = mv.coherencia == null ? 0 : red(mv.coherencia, 2);
+    const cerca = aqui.cerca == null || aqui.cerca > 150 ? 200 : red(aqui.cerca, 1);
+    const t0 = fechaCuadro(estado.cuadros[k]), kx = 111.32 * Math.cos(lat * Math.PI / 180);
+    const out = [];
+    for (const [h, H] of Object.entries(M.horizontes)) {
+      const n = Number(h), t = new Date(t0.getTime() + n * 3.6e6);
+      const la = lat - mv.v * n / 110.57, lo = lon - mv.u * n / kx;
+      const ad = analizar(g, la, lo, Math.hypot(10, 0.2 * Math.hypot(mv.u, mv.v) * n));
+      if (!ad || ad.frac == null) continue;
+      const a = red(ad.frac, 3);
+      // los puntos del registro van redondeados a 3 decimales; aquí se usa el punto exacto
+      const x = [f0, a, a - f0, vel, vel * (a - f0), disp, coh, cerca, elevSolar(lat, lon, t), lat, Math.abs(lon)];
+      const p = {h:n, t};
+      for (const q of ["despejado", "nublado"]) {
+        const m = H[q]; if (!m) continue;
+        const z = x.reduce((acc, xi, i) => acc + m.coef[i] * (xi - H.media[i]) / H.desv[i], m.intercepto);
+        p[q] = 1 / (1 + Math.exp(-z));
+      }
+      out.push(p);
+    }
+    return out.sort((p, q) => p.h - q.h);
+  } catch { return null; }
+}
+/* FIN-CORRECCION */
+function bloqueCorreccion(S) {
+  const M = estado.correccion, P = (correccion(M, S.lat, S.lon) || []).filter(p => p.t.getTime() > Date.now());
+  if (!P.length) return "";
+  const pc = x => x == null ? "—" : Math.round(x * 100) + " %";
+  return `<h3>Probabilidad aprendida (10 km)</h3>
+    <dl class="datos num">${P.map(p => `<dt>${horaLocal(p.t)}</dt><dd>despejado ${pc(p.despejado)} · nublado ${pc(p.nublado)}</dd>`).join("")}</dl>
+    <p class="nota">Corrige la extrapolación con lo observado desde octubre (entrenada el ${esc(String(M.entrenado).slice(0, 10))}). En las pruebas mejora poco sobre la extrapolación sola.</p>`;
+}
+async function pedirCorreccion() {
+  try {
+    const r = await fetch(URL_CORRECCION, {cache:"no-cache"});
+    if (!r.ok) return;
+    estado.correccion = await r.json();
+    if (estado.sitio) analizarSitio();
+  } catch {}
+}
+
 function analizarSitio() {
   const S = estado.sitio, g = rejillaActual();
   if (!S) return;
@@ -1029,6 +1083,7 @@ function analizarSitio() {
     </dl>
     ${bloqueLuna(S, a)}
     ${bloquePronostico(pr, estado.radio)}
+    ${bloqueCorreccion(S)}
     <h3>Nubosidad en las últimas horas</h3>
     ${serieSVG(tr.pts, estado.idx)}
     ${bloqueModelo()}
@@ -1152,6 +1207,7 @@ $("#asa").onclick = () => $("#panel").classList.toggle("plegado");
 /* ── arranque ── */
 (async () => {
   await cargarMeta();
+  pedirCorreccion();
   const h = location.hash.slice(1).split(",").map(Number);
   if (h.length >= 2 && h.every(isFinite)) {
     if (h[2]) estado.radio = h[2];
@@ -1161,6 +1217,7 @@ $("#asa").onclick = () => $("#panel").classList.toggle("plegado");
     $("#panel").classList.add("plegado");
   }
   setInterval(cargarMeta, 5 * 60 * 1000);
+  setInterval(pedirCorreccion, 6 * 3600 * 1000);
   setInterval(pintarEdad, 60 * 1000);
   document.addEventListener("visibilitychange", () => { if (!document.hidden) cargarMeta(); });
 })();
