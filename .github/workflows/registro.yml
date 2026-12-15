@@ -1,11 +1,8 @@
 name: Registro y entrenamiento
-# Cada vez que termina «Mapa de nubes» (cada ~15 min) registra, como mucho una vez por hora, los pronósticos
+# «Mapa de nubes» lo lanza en cada ejecución correcta (cada ~15 min) y registra, como mucho una vez por hora, los pronósticos
 # y lo que ocurrió, en la rama `datos` (con tope de tamaño). A las ~09 UTC entrena la corrección una vez al día.
 # No toca el flujo que publica el mapa.
 on:
-  workflow_run:
-    workflows: ["Mapa de nubes"]
-    types: [completed]
   workflow_dispatch:
     inputs:
       entrenar:
@@ -19,7 +16,6 @@ concurrency:
   cancel-in-progress: false
 jobs:
   registrar:
-    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -37,7 +33,7 @@ jobs:
         run: |
           HOY=$(date -u +%F); HORA=$(date -u +%H)
           ULT=$(python -c "import json,os; p='../datos/estado.json'; print(json.load(open(p)).get('entrenado','') if os.path.exists(p) else '')")
-          if [ "${{ inputs.entrenar }}" = "true" ] || { [ "$HORA" = "09" ] && [ "$ULT" != "$HOY" ]; }; then
+          if [ "${{ inputs.entrenar }}" = "true" ] || { [ $((10#$HORA)) -ge 9 ] && [ "$ULT" != "$HOY" ]; }; then
             python entrenar.py --registro ../datos/registro --salida ../datos
             python -c "import json; p='../datos/estado.json'; e=json.load(open(p)); e['entrenado']='$HOY'; json.dump(e, open(p,'w'))"
           else

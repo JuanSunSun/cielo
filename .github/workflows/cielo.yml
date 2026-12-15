@@ -60,6 +60,16 @@ jobs:
     permissions:
       actions: write
     steps:
+      # workflow_run no se dispara tras las ejecuciones lanzadas con GITHUB_TOKEN,
+      # así que el registro se lanza desde aquí (registro.py ya limita a ~1 por hora).
+      - name: Lanzar el registro
+        if: needs.generar.result == 'success'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh workflow run registro.yml --ref main
+
       - name: Esperar y lanzar la siguiente ejecución
         env:
           GH_TOKEN: ${{ github.token }}
