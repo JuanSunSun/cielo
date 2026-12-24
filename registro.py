@@ -286,6 +286,7 @@ def main(argv=None):
     ap.add_argument("--sitio", default="")
     ap.add_argument("--local", default="", help="directorio con latest.json y f/ (pruebas)")
     ap.add_argument("--datos", default="datos")
+    ap.add_argument("--allsky", default="", help="copia de la rama allsky (CSV de la cámara de casa); opcional")
     a = ap.parse_args(argv)
     if a.local:
         meta = json.load(open(os.path.join(a.local, "latest.json")))
@@ -297,6 +298,11 @@ def main(argv=None):
         cuadros = cargar_cuadros(meta, lambda f: requests.get(base + f, timeout=60).content)
     r = registrar(meta, cuadros, a.datos)
     log(json.dumps(r, ensure_ascii=False))
+    try:  # la verdad-terreno local nunca debe romper el registro general
+        import sitio
+        log("sitio:", json.dumps(sitio.registrar_sitio(meta, cuadros, a.datos, a.allsky), ensure_ascii=False))
+    except Exception as e:  # noqa: BLE001
+        log("sitio: error, se sigue sin él:", repr(e))
     return 0
 
 

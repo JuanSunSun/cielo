@@ -90,6 +90,21 @@ acumular semanas de verificación para calibrar probabilidades y mezclar con mod
   (solo 3 con «ahorro de datos»).
 - Pruebas: `python tests/test_registro.py DIR`, `python tests/test_entrenar.py`.
 
+## Verdad-terreno local: la all-sky de casa
+
+La cámara all-sky de Puerto Varas da la nube real en un punto, para aprender dónde se equivoca Cielo allí.
+
+- **Entrada:** el NAS sube a la rama `allsky` un CSV por día, `allsky/AAAA-MM-DD.csv`, con `ts_utc`, `nube_frac` (0–1),
+  `valida` (1/0), `modo` (dia/noche/crepusculo) y, si los hay, `hum_pct`, `temp_c`, `rocio_c`, `viento_kmh` de la estación de la cabaña.
+- **Registro:** `sitio.py` (lo llama `registro.py --allsky DIR`) guarda cada hora, para el punto de la cámara, lo que sabía el
+  pronóstico y, después, lo que vieron el satélite y la cámara (+0/+1/+2/+3 h). Va a `datos/sitio/registro.jsonl.gz` (tope 5 MB).
+  Si falta la rama `allsky` o algo falla, el registro general sigue igual.
+- **Entrenamiento:** `entrenar_sitio.py` (con el entrenamiento diario) escribe `informe_sitio.txt` con la coincidencia satélite/cámara
+  de día y de noche, y solo publica `modelo_sitio.json` con ≥ 14 días y ≥ 300 muestras si mejora en un 5 % de Brier la mejor
+  referencia (persistencia de la cámara o advección, recalibradas) en días no vistos.
+- La app aún no usa `modelo_sitio.json`.
+- Prueba sintética (sin red): `python tests/test_sitio.py`.
+
 ## Despliegue en el NAS (Ugreen DXP4800 Plus, UGOS Pro)
 
 Alternativa a GitHub Pages: un solo contenedor (`nas/Dockerfile`) con un servidor Python

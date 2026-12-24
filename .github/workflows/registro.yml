@@ -27,14 +27,19 @@ jobs:
         run: |
           git clone --depth 1 -b datos "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" ../datos 2>/dev/null || mkdir -p ../datos
           ls -la ../datos | head
+      - name: Traer la rama allsky (CSV de la cámara de casa que sube el NAS; si existe)
+        run: |
+          git clone --depth 1 -b allsky "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" ../allsky 2>/dev/null || mkdir -p ../allsky
+          ls ../allsky/allsky 2>/dev/null | tail -3 || true
       - name: Registrar
-        run: python registro.py --sitio "https://juansunsun.github.io/cielo" --datos ../datos
+        run: python registro.py --sitio "https://juansunsun.github.io/cielo" --datos ../datos --allsky ../allsky
       - name: Entrenar (una vez al día)
         run: |
           HOY=$(date -u +%F); HORA=$(date -u +%H)
           ULT=$(python -c "import json,os; p='../datos/estado.json'; print(json.load(open(p)).get('entrenado','') if os.path.exists(p) else '')")
           if [ "${{ inputs.entrenar }}" = "true" ] || { [ $((10#$HORA)) -ge 9 ] && [ "$ULT" != "$HOY" ]; }; then
             python entrenar.py --registro ../datos/registro --salida ../datos
+            python entrenar_sitio.py --registro ../datos/sitio/registro.jsonl.gz --salida ../datos || echo "entrenar_sitio falló; se sigue"
             python -c "import json; p='../datos/estado.json'; e=json.load(open(p)); e['entrenado']='$HOY'; json.dump(e, open(p,'w'))"
           else
             echo "Hoy no toca entrenar (hora $HORA UTC, último entrenamiento: ${ULT:-nunca})"
