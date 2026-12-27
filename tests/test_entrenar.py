@@ -30,5 +30,14 @@ sys.argv = ["entrenar.py", "--registro", reg, "--salida", os.path.join(tmp, "out
 E.main()
 m = json.load(open(os.path.join(tmp, "out", "modelo.json")))
 ok = "1" in m["horizontes"] and "nublado" in m["horizontes"]["1"]
+mt = json.load(open(os.path.join(tmp, "out", "metricas.json")))
+o = mt["horizontes"]["1"]["objetivos"]["nublado"]
+ok = ok and o["publicado"] and 0 < o["logística"]["acierto"] <= 1 and 0 < o["advección_cruda"]["acierto"] <= 1
+import historial as Hh  # noqa: E402
+r = Hh.guardar(os.path.join(tmp, "out"), "2026-10-08"); Hh.guardar(os.path.join(tmp, "out"), "2026-10-08")
+Hh.guardar(os.path.join(tmp, "out"), "2026-10-09")
+res = [json.loads(l) for l in open(os.path.join(tmp, "out", "historial", "resumen.jsonl"))]
+ok = ok and len(res) == 2 and "metricas.json" in r["copiados"] and res[0]["general"]["1h_nublado"]["publicado"]
+ok = ok and os.path.exists(os.path.join(tmp, "out", "historial", "2026-10-09", "modelo.json"))
 print("modelo.json:", os.path.getsize(os.path.join(tmp, "out", "modelo.json")), "B ·", "OK" if ok else "FALLO")
 sys.exit(0 if ok else 1)

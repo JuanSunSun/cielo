@@ -1,5 +1,5 @@
 """Prueba sintética de sitio.py y entrenar_sitio.py (no necesita red).
-Simula 21 días de pasadas horarias sobre una rejilla pequeña con nubes que se mueven, y una cámara all-sky
+Simula 21 días de pasadas cada 15 min sobre una rejilla pequeña con nubes que se mueven, y una cámara all-sky
 cuyos CSV (formato de la rama allsky) llegan con 1–2 h de retraso. Comprueba que se rellenan las etiquetas del
 satélite y de la cámara, que el informe sale y que el modelo local se entrena.
 Uso: python tests/test_sitio.py"""
@@ -35,9 +35,7 @@ for paso in range(dias * 24 * 4):           # una ejecución cada 15 min, como e
     meta = {"rejilla": G, "cuadros": [{"t": s_de(x), "f": ""} for x in cuadros_t],
             "movimiento": {"vectores": [{"lat": la, "lon": lo, "u": 30.0, "v": 0.0, "k": 1, "c": 1.0}
                                          for la in (-41.0, -41.6) for lo in (-73.3, -72.7)]}}
-    if paso % 4:                            # el registro va como mucho una vez por hora: no hace falta probar cada 15 min
-        continue
-    cuadros = {s_de(x): campo(x) for x in cuadros_t}
+    cuadros = {s_de(x): campo(x) for x in cuadros_t}   # el punto de casa se registra en cada pasada (~15 min)
     # la cámara: fracción del satélite en casa, con error (cirro que el satélite no ve), cada 5 min, llega con 2 h de retraso
     if paso % 4 == 0:
         for m in range(0, 60, 5):
@@ -61,7 +59,7 @@ n = lambda k: sum(f.get(k) is not None for f in filas)
 print(f"filas {len(filas)} | osat1 {n('osat1')} osat3 {n('osat3')} | ocam0 {n('ocam0')} ocam3 {n('ocam3')} | hum {n('hum')}")
 print("tamaño", os.path.getsize(os.path.join(datos, "sitio", "registro.jsonl.gz")), "B")
 E.main(["--registro", os.path.join(datos, "sitio", "registro.jsonl.gz"), "--salida", datos])
-ok = (len(filas) >= dias * 24 - 2 and n("osat1") > 0.9 * len(filas) and n("ocam0") > 0.8 * len(filas)
+ok = (len(filas) >= dias * 24 * 4 - 8 and os.path.exists(os.path.join(datos, "metricas_sitio.json")) and n("osat1") > 0.9 * len(filas) and n("ocam0") > 0.8 * len(filas)
       and n("ocam3") > 0.8 * len(filas) and os.path.exists(os.path.join(datos, "informe_sitio.txt")))
 print("OK" if ok else "FALLO")
 sys.exit(0 if ok else 1)

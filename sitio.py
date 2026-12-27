@@ -1,6 +1,6 @@
 """Verdad-terreno local: la cámara all-sky de casa (Puerto Varas) como etiqueta para aprender el error de Cielo.
 
-Cada pasada de registro.py (como mucho una por hora) guarda, para el punto de la cámara, lo que sabía el
+Cada pasada de registro.py (una cada ~15 min, como el mapa) guarda, para el punto de la cámara, lo que sabía el
 pronóstico por advección (mismas columnas que el registro general) y, cuando hay datos, rellena:
   · osat1..osat3  lo que vio el satélite 1, 2 y 3 h después (como el registro general)
   · ocam0..ocam3  lo que vio la all-sky en ese momento y 1, 2 y 3 h después (fracción de nube 0–1)
@@ -15,10 +15,11 @@ Los datos de la cámara los sube el NAS a la rama `allsky` del repositorio: un C
     hum_pct, temp_c, rocio_c, viento_kmh   estación de la cabaña (opcionales)
 
 Como la cámara puede llegar con retraso, las etiquetas se rellenan durante 7 días.
-Archivo: `sitio/registro.jsonl.gz` (24 filas al día, unos pocos KB; tope 5 MB).
+Archivo: `sitio/registro.jsonl.gz` (una fila por pasada del mapa, ~96 al día, unas decenas de KB; tope 5 MB).
 
 Uso desde registro.py:  python registro.py --sitio URL --datos DIR --allsky DIR_RAMA_ALLSKY
 """
+import bisect
 import csv
 import gzip
 import json
@@ -26,11 +27,12 @@ import math
 import os
 from datetime import timedelta
 
-from registro import (HORIZONTES_H, INTERVALO_MIN, TOL_ETIQUETA_MIN, caracteristicas, observado, redondea,
+from registro import (HORIZONTES_H, TOL_ETIQUETA_MIN, caracteristicas, observado, redondea,
                       s_de, t_de)
 
 SITIO = {"nombre": "Puerto Varas (all-sky)", "lat": -41.3142, "lon": -72.9854}
 TOL_CAMARA_MIN = 10          # una foto vale para el instante objetivo si está a menos de esto
+INTERVALO_SITIO_MIN = 12     # el punto de casa se registra en cada pasada del mapa (~15 min), no una vez por hora
 DIAS_RELLENO = 7             # las etiquetas de la cámara se pueden rellenar durante estos días
 MAX_BYTES = 5 * 1024 * 1024
 
@@ -73,12 +75,18 @@ def leer_allsky(dir_allsky, desde, hasta):
     return out
 
 
-def cercana(medidas, t, tol_min=TOL_CAMARA_MIN):
+def cercana(medidas, t, tol_min=TOL_CAMARA_MIN, ts=None):
+    """Medida más próxima a t (a menos de tol_min). medidas va ordenada por tiempo; ts son sus tiempos (opcional)."""
+    if not medidas:
+        return None
+    ts = ts if ts is not None else [m[0] for m in medidas]
+    i = bisect.bisect_left(ts, t)
     mejor = None
-    for tm, r in medidas:
-        dif = abs((tm - t).total_seconds()) / 60
-        if dif <= tol_min and (mejor is None or dif < mejor[0]):
-            mejor = (dif, r)
+    for j in (i - 1, i):
+        if 0 <= j < len(medidas):
+            dif = abs((ts[j] - t).total_seconds()) / 60
+            if dif <= tol_min and (mejor is None or dif < mejor[0]):
+                mejor = (dif, medidas[j][1])
     return mejor[1] if mejor else None
 
 
@@ -113,6 +121,7 @@ def registrar_sitio(meta, cuadros, dir_datos, dir_allsky):
     t0 = t_de(meta["cuadros"][-1]["t"])
     pts = [(SITIO["lat"], SITIO["lon"])]
     medidas = leer_allsky(dir_allsky, t0 - timedelta(days=DIAS_RELLENO, hours=1), t0 + timedelta(hours=1))
+    ts = [m[0] for m in medidas]
     res = {"t0": s_de(t0), "nueva": False, "et_satelite": 0, "et_camara": 0, "medidas_camara": len(medidas)}
 
     for fila in filas:
@@ -129,25 +138,25 @@ def registrar_sitio(meta, cuadros, dir_datos, dir_allsky):
         for h in (0,) + tuple(HORIZONTES_H):
             k = f"ocam{h}"
             if fila.get(k) is None:
-                r = cercana(medidas, tf + timedelta(hours=h))
+                r = cercana(medidas, tf + timedelta(hours=h), ts=ts)
                 if r is not None:
                     fila[k] = redondea(_f(r["nube_frac"]), 3); res["et_camara"] += 1
                     if h == 0:
                         fila["modo"] = r.get("modo") or None
         if fila.get("hum") is None:
-            r = cercana(medidas, tf)
+            r = cercana(medidas, tf, ts=ts)
             if r is not None:
                 hum, temp, rocio = _f(r.get("hum_pct")), _f(r.get("temp_c")), _f(r.get("rocio_c"))
                 fila["hum"] = redondea(hum, 1)
                 fila["spread"] = redondea(temp - rocio, 1) if temp is not None and rocio is not None else None
 
     ult = filas[-1]["t"] if filas else None
-    if ult is None or (t0 - t_de(ult)).total_seconds() / 60 >= INTERVALO_MIN:
+    if ult is None or (t0 - t_de(ult)).total_seconds() / 60 >= INTERVALO_SITIO_MIN:
         cols = caracteristicas(meta, cuadros, pts)
         fila = {"t": s_de(t0), **{k: v[0] for k, v in cols.items()},
                 "osat1": None, "osat2": None, "osat3": None,
                 "ocam0": None, "ocam1": None, "ocam2": None, "ocam3": None, "hum": None, "spread": None}
-        r = cercana(medidas, t0)
+        r = cercana(medidas, t0, ts=ts)
         if r is not None:
             fila["ocam0"] = redondea(_f(r["nube_frac"]), 3); fila["modo"] = r.get("modo") or None
             hum, temp, rocio = _f(r.get("hum_pct")), _f(r.get("temp_c")), _f(r.get("rocio_c"))

@@ -96,13 +96,28 @@ La cámara all-sky de Puerto Varas da la nube real en un punto, para aprender d�
 
 - **Entrada:** el NAS sube a la rama `allsky` un CSV por día, `allsky/AAAA-MM-DD.csv`, con `ts_utc`, `nube_frac` (0–1),
   `valida` (1/0), `modo` (dia/noche/crepusculo) y, si los hay, `hum_pct`, `temp_c`, `rocio_c`, `viento_kmh` de la estación de la cabaña.
-- **Registro:** `sitio.py` (lo llama `registro.py --allsky DIR`) guarda cada hora, para el punto de la cámara, lo que sabía el
+- **Registro:** `sitio.py` (lo llama `registro.py --allsky DIR`) guarda en cada pasada del mapa (~15 min), para el punto de la cámara, lo que sabía el
   pronóstico y, después, lo que vieron el satélite y la cámara (+0/+1/+2/+3 h). Va a `datos/sitio/registro.jsonl.gz` (tope 5 MB).
   Si falta la rama `allsky` o algo falla, el registro general sigue igual.
 - **Entrenamiento:** `entrenar_sitio.py` (con el entrenamiento diario) escribe `informe_sitio.txt` con la coincidencia satélite/cámara
   de día y de noche, y solo publica `modelo_sitio.json` con ≥ 14 días y ≥ 300 muestras si mejora en un 5 % de Brier la mejor
   referencia (persistencia de la cámara o advección, recalibradas) en días no vistos.
 - La app aún no usa `modelo_sitio.json`.
+- Métricas: `entrenar.py` y `entrenar_sitio.py` escriben además `metricas.json` y `metricas_sitio.json` (Brier, aciertos
+  sí/no con el umbral del 50 %, pesos y si se publicó cada parte).
+
+## Historial del aprendizaje
+
+La rama `datos` se reescribe en cada pasada, así que los modelos de días anteriores se perdían. `historial.py` (tras el
+entrenamiento diario) copia el modelo, las métricas y los informes del día a `historial/AAAA-MM-DD/` y añade una línea por
+día a `historial/resumen.jsonl` (tope 20 MB, se borra lo más antiguo; el resumen se conserva).
+
+## METAR de El Tepual (SCTE)
+
+`metar.py` (lo llama `registro.py` en cada pasada) pide los METAR de las últimas 3 h a aviationweather.gov y guarda los
+nuevos en `metar/SCTE/AAAA-MM.csv` con lo que veía el satélite sobre el aeropuerto (10 y 25 km). Es una observación
+independiente del satélite y de la cámara, también de noche. Las octas se estiman de la mayor capa; CAVOK, NSC y NCD
+quedan sin octas porque no excluyen nube alta. Si la API falla, el registro sigue igual. Prueba: `python tests/test_metar.py`.
 - Prueba sintética (sin red): `python tests/test_sitio.py`.
 
 ## Despliegue en el NAS (Ugreen DXP4800 Plus, UGOS Pro)
