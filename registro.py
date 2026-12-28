@@ -303,6 +303,12 @@ def main(argv=None):
         log("sitio:", json.dumps(sitio.registrar_sitio(meta, cuadros, a.datos, a.allsky), ensure_ascii=False))
     except Exception as e:  # noqa: BLE001
         log("sitio: error, se sigue sin él:", repr(e))
+    if not a.local:
+        try:  # METAR de El Tepual: tampoco debe romper el registro general
+            import metar
+            log("metar:", json.dumps(metar.registrar_metar(meta, cuadros, a.datos), ensure_ascii=False))
+        except Exception as e:  # noqa: BLE001
+            log("metar: error, se sigue sin él:", repr(e))
     return 0
 
 

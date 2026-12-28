@@ -84,6 +84,11 @@ def logloss(p, y):
     return float(-np.mean(y * np.log(p) + (1 - y) * np.log(1 - p)))
 
 
+def acierto(p, y):
+    """Fracción de aciertos del sí/no con el umbral del 50 %."""
+    return float(np.mean((p > 0.5) == y))
+
+
 def entrenar_horizonte(X, O, T, h, informe):
     from sklearn.ensemble import HistGradientBoostingClassifier
     from sklearn.linear_model import LogisticRegression
@@ -113,9 +118,13 @@ def entrenar_horizonte(X, O, T, h, informe):
         p_lr = lr.predict_proba(Z[pru])[:, 1]
         gb = HistGradientBoostingClassifier(max_iter=150, learning_rate=0.08, max_leaf_nodes=15).fit(X[ent], y[ent])
         p_gb = gb.predict_proba(X[pru])[:, 1]
-        m = {n: {"brier": brier(p, y[pru]), "logloss": logloss(p, y[pru])} for n, p in
+        m = {n: {"brier": brier(p, y[pru]), "logloss": logloss(p, y[pru]), "acierto": acierto(p, y[pru])} for n, p in
              (("climatología", clim), ("persistencia", pers_p), ("advección", adv_p),
               ("logística", p_lr), ("boosting", p_gb))}
+        # la regla directa de la app, sin recalibrar: «nublado» si la extrapolación da > 50 %, «despejado» si ≤ 10 %
+        cruda = X[pru][:, 1] > 0.5 if nombre == "nublado" else X[pru][:, 1] <= 0.10
+        m["advección_cruda"] = {"acierto": float(np.mean(cruda == y[pru]))}
+        m["frecuencia"] = float(y[pru].mean())
         m["mejora_vs_advección"] = 1 - m["logística"]["brier"] / m["advección"]["brier"]
         res["objetivos"][nombre] = m
         modelos[nombre] = {"intercepto": float(lr.intercept_[0]), "coef": [float(c) for c in lr.coef_[0]],
@@ -140,6 +149,8 @@ def main(argv=None):
     modelo = {"version": 1, "entrenado": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%MZ"),
               "caracteristicas": NOMBRES, "horizontes": {}}
     publicable = False
+    metricas = {"version": 1, "entrenado": modelo["entrenado"], "pasadas": len(filas), "dias": len(dias),
+                "primer_dia": dias[0] if dias else None, "ultimo_dia": dias[-1] if dias else None, "horizontes": {}}
     for h in HORIZONTES:
         X, O, T = construir(puntos, filas, h)
         informe.append("")
@@ -151,6 +162,10 @@ def main(argv=None):
             continue
         res, modelos = r
         buenos = {n: m for n, m in modelos.items() if m["mejora"] >= MEJORA_MIN}
+        metricas["horizontes"][str(h)] = {
+            "n_entrenamiento": res["n_entrenamiento"], "n_prueba": res["n_prueba"], "dias": res["dias"],
+            "objetivos": {n: {**o, "publicado": n in buenos, "coef": modelos[n]["coef"], "intercepto": modelos[n]["intercepto"]}
+                          for n, o in res["objetivos"].items()}}
         if buenos:
             modelo["horizontes"][str(h)] = {"media": res["media"], "desv": res["desv"], **buenos}
             publicable = True
@@ -161,6 +176,9 @@ def main(argv=None):
     print(texto)
     os.makedirs(a.salida, exist_ok=True)
     open(os.path.join(a.salida, "informe.txt"), "w", encoding="utf-8").write(texto + "\n")
+    metricas["publicado"] = publicable
+    json.dump(metricas, open(os.path.join(a.salida, "metricas.json"), "w", encoding="utf-8"), ensure_ascii=False,
+              separators=(",", ":"))
     ruta = os.path.join(a.salida, "modelo.json")
     if publicable:
         json.dump(modelo, open(ruta, "w"), separators=(",", ":"))

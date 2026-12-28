@@ -95,11 +95,15 @@ def main(argv=None):
     informe = [f"Sitio: {SITIO['nombre']} ({SITIO['lat']}, {SITIO['lon']})",
                f"Registro: {len(filas)} pasadas; {len(dias)} días con datos de la cámara"]
     informe_coincidencia(filas, informe)
+    metricas = {"version": 1, "sitio": SITIO, "entrenado": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%MZ"),
+                "pasadas": len(filas), "dias_con_camara": len(dias), "minimos": {"dias": MIN_DIAS, "muestras": MIN_FILAS},
+                "horizontes": {}}
     modelo = {"version": 1, "sitio": SITIO, "entrenado": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%MZ"),
               "caracteristicas": NOMBRES, "horizontes": {}}
     for h in HORIZONTES:
         X, O, T = construir(filas, h)
         informe.append("")
+        metricas["horizontes"][str(h)] = {"muestras": int(len(O)), "objetivos": {}}
         if (len(O) < MIN_FILAS or len(dias) < MIN_DIAS) and not a.forzar:
             informe.append(f"+{h} h: {len(O)} muestras y {len(dias)} días; hacen falta {MIN_FILAS} y {MIN_DIAS}. Sin entrenar.")
             continue
@@ -127,6 +131,8 @@ def main(argv=None):
             b = {k: brier(v, y[pru]) for k, v in ref.items()}; b["logística"] = brier(p, y[pru])
             mejor_ref = min(b[k] for k in ref)
             mejora = 1 - b["logística"] / mejor_ref if mejor_ref > 0 else 0.0
+            metricas["horizontes"][str(h)]["objetivos"][nombre] = {"brier": b, "mejora": float(mejora),
+                                                                   "publicado": bool(mejora >= MEJORA_MIN)}
             informe.append("   " + f"{nombre:9s} Brier: " + "   ".join(f"{k} {v:.4f}" for k, v in b.items())
                            + f"   → mejora vs la mejor referencia {mejora*100:+.1f} %")
             if mejora >= MEJORA_MIN:
@@ -140,6 +146,8 @@ def main(argv=None):
     print(texto)
     os.makedirs(a.salida, exist_ok=True)
     open(os.path.join(a.salida, "informe_sitio.txt"), "w", encoding="utf-8").write(texto + "\n")
+    json.dump(metricas, open(os.path.join(a.salida, "metricas_sitio.json"), "w", encoding="utf-8"), ensure_ascii=False,
+              separators=(",", ":"))
     ruta = os.path.join(a.salida, "modelo_sitio.json")
     if modelo["horizontes"]:
         json.dump(modelo, open(ruta, "w"), separators=(",", ":"))

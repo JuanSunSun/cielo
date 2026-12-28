@@ -1,6 +1,7 @@
 name: Registro y entrenamiento
 # «Mapa de nubes» lo lanza en cada ejecución correcta (cada ~15 min) y registra, como mucho una vez por hora, los pronósticos
-# y lo que ocurrió, en la rama `datos` (con tope de tamaño). A las ~09 UTC entrena la corrección una vez al día.
+# y lo que ocurrió, en la rama `datos` (con tope de tamaño); el punto de casa y el METAR de El Tepual, en cada pasada.
+# A las ~09 UTC entrena la corrección una vez al día y guarda el día en historial/.
 # No toca el flujo que publica el mapa.
 on:
   workflow_dispatch:
@@ -40,6 +41,7 @@ jobs:
           if [ "${{ inputs.entrenar }}" = "true" ] || { [ $((10#$HORA)) -ge 9 ] && [ "$ULT" != "$HOY" ]; }; then
             python entrenar.py --registro ../datos/registro --salida ../datos
             python entrenar_sitio.py --registro ../datos/sitio/registro.jsonl.gz --salida ../datos || echo "entrenar_sitio falló; se sigue"
+            python historial.py --datos ../datos --fecha "$HOY" || echo "historial falló; se sigue"
             python -c "import json; p='../datos/estado.json'; e=json.load(open(p)); e['entrenado']='$HOY'; json.dump(e, open(p,'w'))"
           else
             echo "Hoy no toca entrenar (hora $HORA UTC, último entrenamiento: ${ULT:-nunca})"
