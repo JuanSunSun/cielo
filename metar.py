@@ -11,8 +11,8 @@ techo_ft (primera capa BKN/OVC/VV), cb (1 si hay CB o TCU), cavok, auto, visib_m
 sat10 y sat25 (fracción de nube del satélite en 10 y 25 km), sat_t (cuadro usado).
 
 Ojo: CAVOK y NSC dicen que no hay nubes por debajo de 5000 ft ni CB, no que el cielo esté despejado (puede haber
-nube media o alta), y NCD es «el sensor automático no detecta nubes». En esos casos `octas` queda vacío y
-`cubierta` dice CAVOK/NSC/NCD. Un METAR automático (AUTO) puede no ver nubes altas. Las octas salen de la mayor
+nube media o alta): en esos casos `octas` queda vacío y `cubierta` dice CAVOK/NSC. NCD («el sensor automático no
+detecta nubes») cuenta como 0 octas, como pidió Juan el 28 dic 2026; `cubierta` sigue diciendo NCD para distinguirlo. Un METAR automático (AUTO) puede no ver nubes altas. Las octas salen de la mayor
 capa (FEW 1,5 · SCT 3,5 · BKN 6 · OVC 8): es una estimación de la nubosidad total, no una medida directa.
 
 Uso desde registro.py (si falla, el registro sigue sin él).  Prueba: python tests/test_metar.py
@@ -31,7 +31,7 @@ ESTACIONES = {
     "SAZS": {"nombre": "San Carlos de Bariloche", "lat": -41.15117, "lon": -71.15754},  # ~154 km al E, al otro lado de los Andes
 }
 URL = "https://aviationweather.gov/api/data/metar"
-OCTAS = {"SKC": 0, "CLR": 0, "FEW": 1.5, "SCT": 3.5, "BKN": 6, "OVC": 8, "VV": 8}
+OCTAS = {"SKC": 0, "CLR": 0, "NCD": 0, "FEW": 1.5, "SCT": 3.5, "BKN": 6, "OVC": 8, "VV": 8}
 ORDEN = ["SKC", "CLR", "NCD", "FEW", "SCT", "BKN", "OVC", "VV"]
 COLUMNAS = ["t_obs", "metar", "cubierta", "octas", "fraccion", "base_ft", "techo_ft", "cb", "cavok", "auto",
             "visib_m", "temp_c", "rocio_c", "sat10", "sat25", "sat_t"]
@@ -73,7 +73,7 @@ def interpretar(texto, ahora):
         cubierta = "VV"; techo = pies(vv.group(1)) if techo is None else min(techo, pies(vv.group(1)) or techo)
     if cubierta:
         octas = OCTAS[cubierta]
-    elif sin and sin.group(1) in ("SKC", "CLR"):
+    elif sin and sin.group(1) in ("SKC", "CLR", "NCD"):  # NCD («sin nubes detectadas») cuenta como 0 octas
         cubierta, octas = sin.group(1), 0
     elif cavok:
         cubierta = "CAVOK"
@@ -111,6 +111,29 @@ def satelite(meta, cuadros, lat, lon, t):
             mejor[1])
 
 
+def corregir_ncd(d):
+    """Pone 0 octas a las filas NCD guardadas antes de que contaran como 0. Devuelve cuántas cambió."""
+    n = 0
+    for f in sorted(os.listdir(d)) if os.path.isdir(d) else []:
+        if not f.endswith(".csv"):
+            continue
+        ruta = os.path.join(d, f)
+        with open(ruta, newline="", encoding="utf-8") as fh:
+            filas = list(csv.DictReader(fh))
+        malas = [r for r in filas if r.get("cubierta") == "NCD" and r.get("octas") in ("", None)]
+        if not malas:
+            continue
+        for r in malas:
+            r["octas"], r["fraccion"] = 0, 0.0
+        tmp = ruta + ".tmp"
+        with open(tmp, "w", newline="", encoding="utf-8") as fh:
+            w = csv.DictWriter(fh, COLUMNAS)
+            w.writeheader(); w.writerows(filas)
+        os.replace(tmp, ruta)
+        n += len(malas)
+    return n
+
+
 def registrar_metar(meta, cuadros, dir_datos, lineas_por_estacion=None, ahora=None):
     """Guarda los METAR nuevos. lineas_por_estacion: {icao: [texto, ...]} para pruebas; si falta, se piden a la API."""
     ahora = ahora or datetime.now(timezone.utc)
@@ -143,5 +166,5 @@ def registrar_metar(meta, cuadros, dir_datos, lineas_por_estacion=None, ahora=No
                     w.writeheader()
                 w.writerow(f)
             nuevos += 1
-        res[icao] = {"lineas": len(lineas or []), "nuevos": nuevos}
+        res[icao] = {"lineas": len(lineas or []), "nuevos": nuevos, "ncd_corregidos": corregir_ncd(d)}
     return res

@@ -118,8 +118,8 @@ día a `historial/resumen.jsonl` (tope 20 MB, se borra lo más antiguo; el resum
 (SCTE, ~16 km al SO), Osorno (SCJO, ~78 km al N), Castro Mocopulli (SCPQ, ~129 km al SSO; automática, de noche suele dar
 NCD) y Bariloche (SAZS, ~154 km al E, tras los Andes), y guarda los nuevos en `metar/ICAO/AAAA-MM.csv` con lo que veía el
 satélite sobre cada aeropuerto (10 y 25 km). Es una observación
-independiente del satélite y de la cámara, también de noche. Las octas se estiman de la mayor capa; CAVOK, NSC y NCD
-quedan sin octas porque no excluyen nube alta. Si la API falla, el registro sigue igual. Prueba: `python tests/test_metar.py`.
+independiente del satélite y de la cámara, también de noche. Las octas se estiman de la mayor capa; NCD («sin nubes
+detectadas») cuenta como 0 octas; CAVOK y NSC quedan sin octas porque no excluyen nube media ni alta. Si la API falla, el registro sigue igual. Prueba: `python tests/test_metar.py`.
 - Prueba sintética (sin red): `python tests/test_sitio.py`.
 
 ## Despliegue en el NAS (Ugreen DXP4800 Plus, UGOS Pro)
