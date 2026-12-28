@@ -112,10 +112,12 @@ La rama `datos` se reescribe en cada pasada, así que los modelos de días anter
 entrenamiento diario) copia el modelo, las métricas y los informes del día a `historial/AAAA-MM-DD/` y añade una línea por
 día a `historial/resumen.jsonl` (tope 20 MB, se borra lo más antiguo; el resumen se conserva).
 
-## METAR de El Tepual (SCTE)
+## METAR de aeropuertos cercanos
 
-`metar.py` (lo llama `registro.py` en cada pasada) pide los METAR de las últimas 3 h a aviationweather.gov y guarda los
-nuevos en `metar/SCTE/AAAA-MM.csv` con lo que veía el satélite sobre el aeropuerto (10 y 25 km). Es una observación
+`metar.py` (lo llama `registro.py` en cada pasada) pide los METAR de las últimas 3 h a aviationweather.gov para El Tepual
+(SCTE, ~16 km al SO), Osorno (SCJO, ~78 km al N), Castro Mocopulli (SCPQ, ~129 km al SSO; automática, de noche suele dar
+NCD) y Bariloche (SAZS, ~154 km al E, tras los Andes), y guarda los nuevos en `metar/ICAO/AAAA-MM.csv` con lo que veía el
+satélite sobre cada aeropuerto (10 y 25 km). Es una observación
 independiente del satélite y de la cámara, también de noche. Las octas se estiman de la mayor capa; CAVOK, NSC y NCD
 quedan sin octas porque no excluyen nube alta. Si la API falla, el registro sigue igual. Prueba: `python tests/test_metar.py`.
 - Prueba sintética (sin red): `python tests/test_sitio.py`.

@@ -1,7 +1,7 @@
-"""METAR de El Tepual (Puerto Montt, SCTE): nubosidad observada en el aeropuerto, como segunda verdad-terreno.
+"""METAR de aeropuertos cercanos (El Tepual, Osorno, Castro, Bariloche): nubosidad observada, como segunda verdad-terreno.
 
 En cada pasada de registro.py se piden los METAR de las últimas 3 h a la API pública de aviationweather.gov y se
-guardan los nuevos en `metar/SCTE/AAAA-MM.csv` (rama `datos`), con lo que vio el satélite en ese momento sobre el
+guardan los nuevos en `metar/ICAO/AAAA-MM.csv` (rama `datos`), con lo que vio el satélite en ese momento sobre el
 aeropuerto, en un círculo de 10 km y otro de 25 km, con la misma rejilla de Cielo. Así se puede comparar el satélite
 con una observación independiente desde el primer día, y más adelante usarla para entrenar.
 
@@ -24,7 +24,12 @@ from datetime import datetime, timedelta, timezone
 
 from registro import TOL_ETIQUETA_MIN, fraccion_disco, redondea, t_de
 
-ESTACIONES = {"SCTE": {"nombre": "Puerto Montt El Tepual", "lat": -41.43889, "lon": -73.09395}}
+ESTACIONES = {
+    "SCTE": {"nombre": "Puerto Montt El Tepual", "lat": -41.43889, "lon": -73.09395},   # ~16 km al SO de casa
+    "SCJO": {"nombre": "Osorno Cañal Bajo", "lat": -40.61444, "lon": -73.0575},         # ~78 km al N (ficha DMC 400009)
+    "SCPQ": {"nombre": "Castro Mocopulli", "lat": -42.34028, "lon": -73.71556},         # ~129 km al SSO; automática, de noche suele dar NCD
+    "SAZS": {"nombre": "San Carlos de Bariloche", "lat": -41.15117, "lon": -71.15754},  # ~154 km al E, al otro lado de los Andes
+}
 URL = "https://aviationweather.gov/api/data/metar"
 OCTAS = {"SKC": 0, "CLR": 0, "FEW": 1.5, "SCT": 3.5, "BKN": 6, "OVC": 8, "VV": 8}
 ORDEN = ["SKC", "CLR", "NCD", "FEW", "SCT", "BKN", "OVC", "VV"]
@@ -111,7 +116,11 @@ def registrar_metar(meta, cuadros, dir_datos, lineas_por_estacion=None, ahora=No
     ahora = ahora or datetime.now(timezone.utc)
     res = {}
     for icao, est in ESTACIONES.items():
-        lineas = (lineas_por_estacion or {}).get(icao) if lineas_por_estacion is not None else pedir(icao)
+        try:
+            lineas = (lineas_por_estacion or {}).get(icao) if lineas_por_estacion is not None else pedir(icao)
+        except Exception as e:  # noqa: BLE001  una estación caída no para las demás
+            res[icao] = {"error": repr(e)[:200]}
+            continue
         d = os.path.join(dir_datos, "metar", icao)
         os.makedirs(d, exist_ok=True)
         nuevos = 0
