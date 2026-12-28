@@ -11,7 +11,8 @@ techo_ft (primera capa BKN/OVC/VV), cb (1 si hay CB o TCU), cavok, auto, visib_m
 sat10 y sat25 (fracción de nube del satélite en 10 y 25 km), sat_t (cuadro usado).
 
 Ojo: CAVOK y NSC dicen que no hay nubes por debajo de 5000 ft ni CB, no que el cielo esté despejado (puede haber
-nube media o alta): en esos casos `octas` queda vacío y `cubierta` dice CAVOK/NSC. NCD («el sensor automático no
+nube media o alta): esas medidas de nubes se anulan (como pidió Juan el 28 dic 2026): `octas` vacío y `nubes_valida` 0.
+`nubes_valida` es 1 solo cuando hay octas; el resto de la fila (temperatura, rocío, visibilidad) se conserva. NCD («el sensor automático no
 detecta nubes») cuenta como 0 octas, como pidió Juan el 28 dic 2026; `cubierta` sigue diciendo NCD para distinguirlo. Un METAR automático (AUTO) puede no ver nubes altas. Las octas salen de la mayor
 capa (FEW 1,5 · SCT 3,5 · BKN 6 · OVC 8): es una estimación de la nubosidad total, no una medida directa.
 
@@ -33,8 +34,8 @@ ESTACIONES = {
 URL = "https://aviationweather.gov/api/data/metar"
 OCTAS = {"SKC": 0, "CLR": 0, "NCD": 0, "FEW": 1.5, "SCT": 3.5, "BKN": 6, "OVC": 8, "VV": 8}
 ORDEN = ["SKC", "CLR", "NCD", "FEW", "SCT", "BKN", "OVC", "VV"]
-COLUMNAS = ["t_obs", "metar", "cubierta", "octas", "fraccion", "base_ft", "techo_ft", "cb", "cavok", "auto",
-            "visib_m", "temp_c", "rocio_c", "sat10", "sat25", "sat_t"]
+COLUMNAS = ["t_obs", "metar", "cubierta", "octas", "fraccion", "nubes_valida", "base_ft", "techo_ft", "cb", "cavok",
+            "auto", "visib_m", "temp_c", "rocio_c", "sat10", "sat25", "sat_t"]
 
 
 def interpretar(texto, ahora):
@@ -83,7 +84,8 @@ def interpretar(texto, ahora):
     tt = re.search(r"\b(M?\d{2})/(M?\d{2})?\b", cuerpo)
     grados = lambda s: None if not s else (-int(s[1:]) if s.startswith("M") else int(s))
     return {"t_obs": t.strftime("%Y-%m-%dT%H:%MZ"), "metar": texto, "cubierta": cubierta, "octas": octas,
-            "fraccion": None if octas is None else round(octas / 8, 3), "base_ft": base, "techo_ft": techo,
+            "fraccion": None if octas is None else round(octas / 8, 3), "nubes_valida": int(octas is not None),
+            "base_ft": base, "techo_ft": techo,
             "cb": int(any(c[2] in ("CB", "TCU") for c in capas)), "cavok": int(cavok), "auto": int(" AUTO " in f" {cuerpo} "),
             "visib_m": 10000 if cavok else (int(vis.group(1)) if vis else None),
             "temp_c": grados(tt.group(1)) if tt else None, "rocio_c": grados(tt.group(2)) if tt else None}
@@ -112,7 +114,8 @@ def satelite(meta, cuadros, lat, lon, t):
 
 
 def corregir_ncd(d):
-    """Pone 0 octas a las filas NCD guardadas antes de que contaran como 0. Devuelve cuántas cambió."""
+    """Pone al día los CSV guardados con reglas anteriores: NCD = 0 octas, CAVOK/NSC anulados (sin octas) y la columna
+    nubes_valida. Reescribe solo los archivos que lo necesiten. Devuelve cuántas filas cambió."""
     n = 0
     for f in sorted(os.listdir(d)) if os.path.isdir(d) else []:
         if not f.endswith(".csv"):
@@ -120,14 +123,23 @@ def corregir_ncd(d):
         ruta = os.path.join(d, f)
         with open(ruta, newline="", encoding="utf-8") as fh:
             filas = list(csv.DictReader(fh))
-        malas = [r for r in filas if r.get("cubierta") == "NCD" and r.get("octas") in ("", None)]
-        if not malas:
+        with open(ruta, newline="", encoding="utf-8") as fh:
+            cabecera = next(csv.reader(fh), [])
+        malas = []
+        for r in filas:
+            antes = dict(r)
+            if r.get("cubierta") == "NCD" and r.get("octas") in ("", None):
+                r["octas"], r["fraccion"] = 0, 0.0
+            if r.get("cubierta") in ("CAVOK", "NSC"):
+                r["octas"], r["fraccion"] = "", ""
+            r["nubes_valida"] = int(str(r.get("octas", "")) not in ("", "None"))
+            if {k: str(v) for k, v in r.items()} != {k: str(v) for k, v in antes.items()}:
+                malas.append(r)
+        if not malas and cabecera == COLUMNAS:
             continue
-        for r in malas:
-            r["octas"], r["fraccion"] = 0, 0.0
         tmp = ruta + ".tmp"
         with open(tmp, "w", newline="", encoding="utf-8") as fh:
-            w = csv.DictWriter(fh, COLUMNAS)
+            w = csv.DictWriter(fh, COLUMNAS, extrasaction="ignore")
             w.writeheader(); w.writerows(filas)
         os.replace(tmp, ruta)
         n += len(malas)
@@ -146,6 +158,7 @@ def registrar_metar(meta, cuadros, dir_datos, lineas_por_estacion=None, ahora=No
             continue
         d = os.path.join(dir_datos, "metar", icao)
         os.makedirs(d, exist_ok=True)
+        corregidos = corregir_ncd(d)  # antes de añadir, para que las filas nuevas caigan en archivos ya al día
         nuevos = 0
         for texto in lineas or []:
             f = interpretar(texto, ahora)
@@ -166,5 +179,5 @@ def registrar_metar(meta, cuadros, dir_datos, lineas_por_estacion=None, ahora=No
                     w.writeheader()
                 w.writerow(f)
             nuevos += 1
-        res[icao] = {"lineas": len(lineas or []), "nuevos": nuevos, "ncd_corregidos": corregir_ncd(d)}
+        res[icao] = {"lineas": len(lineas or []), "nuevos": nuevos, "corregidos": corregidos}
     return res
