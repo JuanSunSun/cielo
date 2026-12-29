@@ -32,7 +32,23 @@ MIN_DIAS = 5           # días distintos en el registro
 FRAC_PRUEBA = 0.25     # último tramo temporal reservado para evaluar
 MEJORA_MIN = 0.03      # mejora relativa mínima del Brier frente a la advección sin corregir
 OBJETIVOS = {"nublado": lambda o: o > 0.5, "despejado": lambda o: o <= 0.10}
-NOMBRES = ["f0", "a", "cambio", "vel", "vel_x_cambio", "disp", "coh", "cerca", "sol", "lat", "lon_abs"]
+NOMBRES_BASE = ["f0", "a", "cambio", "vel", "vel_x_cambio", "disp", "coh", "cerca", "sol", "lat", "lon_abs"]
+SECTORES = ["so", "se"]          # nube a 20–80 km al oeste-suroeste y al este (registro.SECTORES)
+NOMBRES = NOMBRES_BASE + SECTORES  # versión 2 del modelo; sin sectores en el registro se entrena la versión 1
+
+
+def leer_sectores(ruta):
+    """Relleno de los sectores para pasadas antiguas: {t: {"so": [...], "se": [...]}} (jsonl o jsonl.gz)."""
+    if not ruta or not os.path.exists(ruta):
+        return {}
+    abrir = gzip.open if ruta.endswith(".gz") else open
+    out = {}
+    with abrir(ruta, "rt", encoding="utf-8") as fh:
+        for l in fh:
+            if l.strip():
+                j = json.loads(l)
+                out[j["t"]] = {"so": j["so"], "se": j["se"]}
+    return out
 
 
 def leer_registro(dir_reg):
@@ -45,8 +61,10 @@ def leer_registro(dir_reg):
     return puntos, filas
 
 
-def construir(puntos, filas, h):
-    """Matriz de características X, etiquetas observadas o (fracción), tiempos y días para el horizonte h."""
+def construir(puntos, filas, h, sectores=False, relleno=None):
+    """Matriz de características X, etiquetas observadas o (fracción), tiempos y días para el horizonte h.
+    Con sectores=True añade la nube al oeste-suroeste y al este; las pasadas sin ese dato (ni en el relleno) quedan fuera."""
+    relleno = relleno or {}
     lat = np.array([p[0] for p in puntos]); lon = np.array([p[1] for p in puntos])
     X, O, T = [], [], []
     for fila in filas:
@@ -61,6 +79,13 @@ def construir(puntos, filas, h):
         k = np.array([0.0 if x is None else x for x in fila["k"]], float)
         c = np.array([200.0 if x is None else x for x in fila["c"]], float)
         ok = ~(np.isnan(f0) | np.isnan(a) | np.isnan(o) | np.isnan(u) | np.isnan(v))
+        if sectores:
+            fuente = fila if fila.get("so") is not None else relleno.get(fila["t"])
+            if fuente is None:
+                continue
+            so = np.array([np.nan if x is None else x for x in fuente["so"]], float)
+            se = np.array([np.nan if x is None else x for x in fuente["se"]], float)
+            ok &= ~(np.isnan(so) | np.isnan(se))
         if not ok.any():
             continue
         t = t_de(fila["t"]); dt = (t.replace(tzinfo=timezone.utc))
@@ -68,10 +93,11 @@ def construir(puntos, filas, h):
         sol = np.array([elev_solar(la, lo, dt + timedelta(hours=h)) for la, lo in zip(lat, lon)])
         vel = np.hypot(u, v)
         cambio = a - f0
-        cols = np.column_stack([f0, a, cambio, vel, vel * cambio, d, k, np.minimum(c, 200.0), sol, lat, np.abs(lon)])
+        base = [f0, a, cambio, vel, vel * cambio, d, k, np.minimum(c, 200.0), sol, lat, np.abs(lon)]
+        cols = np.column_stack(base + ([so, se] if sectores else []))
         X.append(cols[ok]); O.append(o[ok]); T += [fila["t"]] * int(ok.sum())
     if not X:
-        return np.empty((0, len(NOMBRES))), np.empty(0), np.array([])
+        return np.empty((0, len(NOMBRES) if sectores else len(NOMBRES_BASE))), np.empty(0), np.array([])
     return np.vstack(X), np.concatenate(O), np.array(T)
 
 
@@ -142,17 +168,23 @@ def main(argv=None):
     ap.add_argument("--registro", default="datos/registro")
     ap.add_argument("--salida", default="datos")
     ap.add_argument("--forzar", action="store_true", help="ignora los mínimos de datos (solo para pruebas)")
+    ap.add_argument("--sectores", default="", help="relleno de la nube por sectores para pasadas antiguas (jsonl.gz)")
     a = ap.parse_args(argv)
     puntos, filas = leer_registro(a.registro)
     dias = sorted({f["t"][:10] for f in filas})
     informe = [f"Registro: {len(filas)} pasadas, {len(dias)} días ({dias[0] if dias else '-'} a {dias[-1] if dias else '-'})"]
-    modelo = {"version": 1, "entrenado": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%MZ"),
-              "caracteristicas": NOMBRES, "horizontes": {}}
+    relleno = leer_sectores(a.sectores)
+    con_sectores = bool(relleno) or any(f.get("so") is not None for f in filas)
+    informe.append("Variables: " + ("con la nube al oeste-suroeste y al este (20–80 km), modelo versión 2" if con_sectores
+                                     else "sin la nube por sectores (el registro aún no la tiene), modelo versión 1"))
+    modelo = {"version": 2 if con_sectores else 1, "entrenado": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%MZ"),
+              "caracteristicas": NOMBRES if con_sectores else NOMBRES_BASE, "horizontes": {}}
     publicable = False
-    metricas = {"version": 1, "entrenado": modelo["entrenado"], "pasadas": len(filas), "dias": len(dias),
+    metricas = {"version": 1, "modelo_version": modelo["version"], "caracteristicas": modelo["caracteristicas"],
+                "entrenado": modelo["entrenado"], "pasadas": len(filas), "dias": len(dias),
                 "primer_dia": dias[0] if dias else None, "ultimo_dia": dias[-1] if dias else None, "horizontes": {}}
     for h in HORIZONTES:
-        X, O, T = construir(puntos, filas, h)
+        X, O, T = construir(puntos, filas, h, sectores=con_sectores, relleno=relleno)
         informe.append("")
         if (len(O) < MIN_FILAS or len(dias) < MIN_DIAS) and not a.forzar:
             informe.append(f"+{h} h: {len(O)} muestras con etiqueta y {len(dias)} días; hacen falta {MIN_FILAS} y {MIN_DIAS}. Sin entrenar.")

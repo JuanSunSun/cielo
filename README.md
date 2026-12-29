@@ -103,6 +103,11 @@ La cámara all-sky de Puerto Varas da la nube real en un punto, para aprender d�
   de día y de noche, y solo publica `modelo_sitio.json` con ≥ 14 días y ≥ 300 muestras si mejora en un 5 % de Brier la mejor
   referencia (persistencia de la cámara o advección, recalibradas) en días no vistos.
 - La app aún no usa `modelo_sitio.json`.
+- Nube aguas arriba: `registro.py` guarda en cada pasada, para cada punto, la fracción de nube a 20–80 km al oeste-suroeste
+  (`so`, rumbos 202,5–292,5°) y al este (`se`, 22,5–112,5°, de control). `entrenar.py` las usa como dos variables más
+  (modelo versión 2; las pasadas anteriores se rellenan con `relleno/sectores_2026-10-21_2026-12-29.jsonl.gz`, calculado
+  con el archivo GOES-19 de NOAA y el mismo código). La app las calcula igual en el navegador (`sectorFrac`); una app antigua
+  en caché no usa un modelo versión 2. Prueba: `python tests/test_sectores.py`.
 - Métricas: `entrenar.py` y `entrenar_sitio.py` escriben además `metricas.json` y `metricas_sitio.json` (Brier, aciertos
   sí/no con el umbral del 50 %, pesos y si se publicó cada parte).
 

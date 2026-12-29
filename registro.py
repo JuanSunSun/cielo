@@ -106,6 +106,33 @@ def fraccion_disco(g, G, lat, lon, radio, busq=0):
     return frac, n, cerca
 
 
+SECTORES = {"so": (202.5, 292.5), "se": (22.5, 112.5)}   # nube aguas arriba (oeste-suroeste) y, de control, al este
+SECTOR_KM = (20.0, 80.0)
+
+
+def fraccion_sector(g, G, lat, lon, rumbo_min, rumbo_max, r1=SECTOR_KM[0], r2=SECTOR_KM[1]):
+    """Fracción de nube en el sector de anillo [r1, r2] km entre dos rumbos (grados desde el norte, hacia el este).
+    Misma geometría que fraccion_disco y que sectorFrac() de la app. None si no hay píxeles válidos."""
+    paso = G["paso"]
+    kx = 111.32 * math.cos(math.radians(lat)) * paso
+    ky = 110.57 * paso
+    r0 = (G["lat_max"] - lat) / paso - .5
+    c0 = (lon - G["lon_min"]) / paso - .5
+    if r0 < 0 or r0 >= G["filas"] or c0 < 0 or c0 >= G["cols"]:
+        return None
+    dr, dc = int(math.ceil(r2 / ky)), int(math.ceil(r2 / kx))
+    ra, rb = max(0, int(math.floor(r0 - dr))), min(G["filas"] - 1, int(math.ceil(r0 + dr)))
+    ca, cb = max(0, int(math.floor(c0 - dc))), min(G["cols"] - 1, int(math.ceil(c0 + dc)))
+    sub = g[ra:rb + 1, ca:cb + 1]
+    rr, cc = np.mgrid[ra:rb + 1, ca:cb + 1]
+    x, y = (cc - c0) * kx, (r0 - rr) * ky
+    d = np.hypot(x, y)
+    rumbo = (np.degrees(np.arctan2(x, y)) + 360) % 360
+    m = (d >= r1) & (d <= r2) & (rumbo >= rumbo_min) & (rumbo <= rumbo_max) & (sub > 0)
+    n = int(m.sum())
+    return float((m & (sub >= 3)).sum() / n) if n else None
+
+
 def vector_local(M, lat, lon):
     """Mediana ponderada de los vectores a < 450 km (misma lógica que la app).
     Devuelve (u, v, dispersión, coherencia) o None."""
@@ -145,10 +172,12 @@ def caracteristicas(meta, cuadros, pts):
     ultimo = meta["cuadros"][-1]
     g = cuadros[ultimo["t"]]
     M = meta.get("movimiento")
-    cols = {k: [] for k in ("f0", "a1", "a2", "a3", "u", "v", "d", "k", "c")}
+    cols = {k: [] for k in ("f0", "a1", "a2", "a3", "u", "v", "d", "k", "c", *SECTORES)}
     for lat, lon in pts:
         f0, n, cerca = fraccion_disco(g, G, lat, lon, RADIO_KM, busq=150)
         cols["f0"].append(redondea(f0, 3)); cols["c"].append(redondea(cerca, 1))
+        for nombre, (r_min, r_max) in SECTORES.items():
+            cols[nombre].append(redondea(fraccion_sector(g, G, lat, lon, r_min, r_max), 3))
         vec = vector_local(M, lat, lon) if f0 is not None else None
         if vec is None:
             for k in ("a1", "a2", "a3", "u", "v", "d", "k"): cols[k].append(None)
