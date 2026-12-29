@@ -969,9 +969,30 @@ function serieSVG(pts, idx) {
    Independiente: si falla, Cielo sigue igual. INICIO-CORRECCION */
 const URL_CORRECCION = "https://raw.githubusercontent.com/JuanSunSun/cielo/datos/modelo.json";
 const red = (x, n) => x == null ? null : Math.round(x * 10 ** n) / 10 ** n;
+// nube en el sector de anillo [r1, r2] km entre dos rumbos: misma geometría que registro.fraccion_sector
+const SECTORES = {so: [202.5, 292.5], se: [22.5, 112.5]};
+function sectorFrac(g, lat, lon, rmin, rmax, r1 = 20, r2 = 80) {
+  const G = estado.meta.rejilla;
+  const kx = 111.32 * Math.cos(lat * Math.PI / 180) * G.paso, ky = 110.57 * G.paso;
+  const r0 = (G.lat_max - lat) / G.paso - .5, c0 = (lon - G.lon_min) / G.paso - .5;
+  if (r0 < 0 || r0 >= G.filas || c0 < 0 || c0 >= G.cols) return null;
+  const dr = Math.ceil(r2 / ky), dc = Math.ceil(r2 / kx);
+  let n = 0, nub = 0;
+  for (let r = Math.max(0, Math.floor(r0 - dr)); r <= Math.min(G.filas - 1, Math.ceil(r0 + dr)); r++) {
+    const y = (r0 - r) * ky;
+    for (let c = Math.max(0, Math.floor(c0 - dc)); c <= Math.min(G.cols - 1, Math.ceil(c0 + dc)); c++) {
+      const x = (c - c0) * kx, d = Math.hypot(x, y), v = g[r * G.cols + c];
+      if (d < r1 || d > r2 || v <= 0) continue;
+      const rb = (Math.atan2(x, y) * 180 / Math.PI + 360) % 360;
+      if (rb < rmin || rb > rmax) continue;
+      n++; if (v >= 3) nub++;
+    }
+  }
+  return n ? nub / n : null;
+}
 function correccion(M, lat, lon) {
   try {
-    const k = estado.cuadros.length - 1; if (!M || M.version !== 1 || k < 0) return null;
+    const k = estado.cuadros.length - 1; if (!M || (M.version !== 1 && M.version !== 2) || k < 0) return null;
     const g = estado.cache.get(estado.cuadros[k].f), mv = vectorLocal(lat, lon);
     if (!g || !mv) return null;
     const aqui = analizar(g, lat, lon, 10); if (!aqui || aqui.frac == null) return null;
@@ -980,6 +1001,10 @@ function correccion(M, lat, lon) {
     const coh = mv.coherencia == null ? 0 : red(mv.coherencia, 2);
     const cerca = aqui.cerca == null || aqui.cerca > 150 ? 200 : red(aqui.cerca, 1);
     const t0 = fechaCuadro(estado.cuadros[k]), kx = 111.32 * Math.cos(lat * Math.PI / 180);
+    const extra = [];  // versión 2: nube al oeste-suroeste y al este (20–80 km), en el cuadro actual
+    if (M.version === 2) {
+      for (const s of ["so", "se"]) { const f = sectorFrac(g, lat, lon, ...SECTORES[s]); if (f == null) return null; extra.push(red(f, 3)); }
+    }
     const out = [];
     for (const [h, H] of Object.entries(M.horizontes)) {
       const n = Number(h), t = new Date(t0.getTime() + n * 3.6e6);
@@ -988,7 +1013,7 @@ function correccion(M, lat, lon) {
       if (!ad || ad.frac == null) continue;
       const a = red(ad.frac, 3);
       // los puntos del registro van redondeados a 3 decimales; aquí se usa el punto exacto
-      const x = [f0, a, a - f0, vel, vel * (a - f0), disp, coh, cerca, elevSolar(lat, lon, t), lat, Math.abs(lon)];
+      const x = [f0, a, a - f0, vel, vel * (a - f0), disp, coh, cerca, elevSolar(lat, lon, t), lat, Math.abs(lon), ...extra];
       const p = {h:n, t};
       for (const q of ["despejado", "nublado"]) {
         const m = H[q]; if (!m) continue;

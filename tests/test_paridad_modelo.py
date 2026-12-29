@@ -19,13 +19,16 @@ js = "\n".join([trozo("function analizar(g,", "const veredicto"), trozo("functio
                 trozo("function elevSolar(", "function dibujarDisco"), trozo("const URL_CORRECCION", "/* FIN-CORRECCION")])
 G = {"lat_max": -39.0, "lat_min": -44.0, "lon_min": -76.0, "lon_max": -70.0, "paso": 0.02, "filas": 250, "cols": 300}
 rng = np.random.default_rng(7)
-media = [0.6, 0.6, 0, 5, 0, 3, 0.8, 10, 10, -36, 70]
-desv = [0.4, 0.4, 0.13, 8, 2.5, 4, 0.3, 20, 36, 11, 3.4]
-modelo = {"version": 1, "horizontes": {str(h): {"media": media, "desv": desv, **{q: {
-    "intercepto": float(rng.normal()), "coef": [float(c) for c in rng.normal(0, .5, 11)]}
-    for q in ("despejado", "nublado")}} for h in (1, 2, 3)}}
+media = [0.6, 0.6, 0, 5, 0, 3, 0.8, 10, 10, -36, 70, 0.6, 0.6]
+desv = [0.4, 0.4, 0.13, 8, 2.5, 4, 0.3, 20, 36, 11, 3.4, 0.4, 0.4]
+def hacer_modelo(version):
+    nv = 11 if version == 1 else 13
+    return {"version": version, "horizontes": {str(h): {"media": media[:nv], "desv": desv[:nv], **{q: {
+        "intercepto": float(rng.normal()), "coef": [float(c) for c in rng.normal(0, .5, nv)]}
+        for q in ("despejado", "nublado")}} for h in (1, 2, 3)}}
 peor, n = 0.0, 0
-for caso in range(12):
+for caso in range(16):
+    modelo = hacer_modelo(1 if caso % 2 else 2)
     bloques = rng.choice([0, 1, 1, 3, 4, 6], size=(25, 30)).astype(np.uint8)
     g = np.repeat(np.repeat(bloques, 10, 0), 10, 1)
     if caso == 0:
@@ -52,8 +55,10 @@ console.log(JSON.stringify(correccion({json.dumps(modelo)},{lat},{lon})));"""
             c = 200.0 if cols["c"][i] is None else cols["c"][i]
             sol = elev_solar(lat, lon, t_de(t) + timedelta(hours=h))
             x = [f0, a, a - f0, vel, vel * (a - f0), d, k, min(c, 200.0), sol, lat, abs(lon)]
+            if modelo["version"] == 2:
+                x += [cols["so"][i], cols["se"][i]]
             for q in ("despejado", "nublado"):
-                z = H[q]["intercepto"] + sum(co * (xi - m) / s for co, xi, m, s in zip(H[q]["coef"], x, media, desv))
+                z = H[q]["intercepto"] + sum(co * (xi - m) / s for co, xi, m, s in zip(H[q]["coef"], x, H["media"], H["desv"]))
                 peor = max(peor, abs(1 / (1 + math.exp(-z)) - p[q])); n += 1
 print(f"{n} probabilidades comparadas, diferencia máxima {peor:.5f}")
-assert n > 100 and peor < 0.005
+assert n > 150 and peor < 0.005

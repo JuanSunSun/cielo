@@ -39,7 +39,7 @@ jobs:
           HOY=$(date -u +%F); HORA=$(date -u +%H)
           ULT=$(python -c "import json,os; p='../datos/estado.json'; print(json.load(open(p)).get('entrenado','') if os.path.exists(p) else '')")
           if [ "${{ inputs.entrenar }}" = "true" ] || { [ $((10#$HORA)) -ge 9 ] && [ "$ULT" != "$HOY" ]; }; then
-            python entrenar.py --registro ../datos/registro --salida ../datos
+            python entrenar.py --registro ../datos/registro --salida ../datos --sectores relleno/sectores_2026-10-21_2026-12-29.jsonl.gz
             python entrenar_sitio.py --registro ../datos/sitio/registro.jsonl.gz --salida ../datos || echo "entrenar_sitio falló; se sigue"
             python historial.py --datos ../datos --fecha "$HOY" || echo "historial falló; se sigue"
             python -c "import json; p='../datos/estado.json'; e=json.load(open(p)); e['entrenado']='$HOY'; json.dump(e, open(p,'w'))"
