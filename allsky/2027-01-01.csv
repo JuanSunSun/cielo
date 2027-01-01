@@ -110,3 +110,6 @@ ts_utc,nube_frac,valida,modo,hum_pct,temp_c,rocio_c,viento_kmh
 2027-01-01T08:22:19Z,0.0,0,crepusculo,,,,
 2027-01-01T08:27:19Z,0.008,0,crepusculo,,,,
 2027-01-01T08:32:20Z,0.004,0,crepusculo,,,,
+2027-01-01T08:37:17Z,0.0,0,crepusculo,,,,
+2027-01-01T08:42:13Z,0.0,0,crepusculo,99.0,11.5,11.3,3.2
+2027-01-01T08:47:13Z,0.011,0,crepusculo,99.0,11.5,11.3,4.7
