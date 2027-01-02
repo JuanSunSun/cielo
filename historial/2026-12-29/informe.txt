@@ -1,0 +1,14 @@
+Registro: 518 pasadas, 69 días (2026-10-21 a 2026-12-29)
+Variables: con la nube al oeste-suroeste y al este (20–80 km), modelo versión 2
+
++1 h  (132944 entrenamiento / 44674 prueba, 29 días)
+   nublado   Brier: climatología 0.2423   persistencia 0.0840   advección 0.0794   logística 0.0705   boosting 0.0670   → mejora logística vs advección +11.2 %
+   despejado Brier: climatología 0.2119   persistencia 0.0821   advección 0.0789   logística 0.0671   boosting 0.0625   → mejora logística vs advección +15.0 %
+
++2 h  (138078 entrenamiento / 46368 prueba, 34 días)
+   nublado   Brier: climatología 0.2415   persistencia 0.1179   advección 0.1138   logística 0.1001   boosting 0.0957   → mejora logística vs advección +12.1 %
+   despejado Brier: climatología 0.2106   persistencia 0.1100   advección 0.1069   logística 0.0924   boosting 0.0881   → mejora logística vs advección +13.6 %
+
++3 h  (141923 entrenamiento / 47555 prueba, 40 días)
+   nublado   Brier: climatología 0.2412   persistencia 0.1395   advección 0.1356   logística 0.1206   boosting 0.1149   → mejora logística vs advección +11.0 %
+   despejado Brier: climatología 0.2101   persistencia 0.1289   advección 0.1255   logística 0.1101   boosting 0.1054   → mejora logística vs advección +12.3 %

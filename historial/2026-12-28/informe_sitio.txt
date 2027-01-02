@@ -1,0 +1,13 @@
+Sitio: Puerto Varas (all-sky) (-41.3142, -72.9854)
+Registro: 98 pasadas; 5 días con datos de la cámara
+Satélite frente a cámara en el mismo instante: 57 pares
+   crepusculo n=   4  error medio  22.8 %  satélite despejado y cámara nublada: 0  satélite nublado y cámara despejada: 0
+   dia        n=  33  error medio  24.2 %  satélite despejado y cámara nublada: 1  satélite nublado y cámara despejada: 0
+   noche      n=  20  error medio  21.3 %  satélite despejado y cámara nublada: 0  satélite nublado y cámara despejada: 0
+   todos      n=  57  error medio  23.1 %  satélite despejado y cámara nublada: 1  satélite nublado y cámara despejada: 0
+
++1 h: 45 muestras y 5 días; hacen falta 300 y 14. Sin entrenar.
+
++2 h: 37 muestras y 5 días; hacen falta 300 y 14. Sin entrenar.
+
++3 h: 33 muestras y 5 días; hacen falta 300 y 14. Sin entrenar.
